@@ -359,5 +359,5 @@ private fun StatItem(label: String, value: String) {
     }
 }
 
-private fun Float.round() = kotlin.math.roundToInt().toString()
+private fun Float.round() = roundToInt().toString()
 private fun Int.round() = (this / 1000).toString()
