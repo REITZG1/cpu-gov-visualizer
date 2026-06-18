@@ -2,8 +2,13 @@ package com.reitzg1.cpugovviz
 
 data class CpuInfo(
     val coreCount: Int,
-    val cores: List<CoreState>
-)
+    val cores: List<CoreState>,
+    val gpuFreq: Int = 0,
+    val gpuLoad: Int = 0,
+    val fps: Float = 0f
+) {
+    val gpuFreqMhz: Float get() = gpuFreq / 1000f
+}
 
 data class CoreState(
     val index: Int,

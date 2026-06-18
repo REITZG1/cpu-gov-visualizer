@@ -86,6 +86,10 @@ fun MainScreen() {
         val info = cpuInfo
         if (info != null) {
             item {
+                GpuFpsBar(gpuFreq = info.gpuFreq, gpuLoad = info.gpuLoad, fps = info.fps)
+            }
+
+            item {
                 FreqChart(
                     history = history,
                     coreCount = info.coreCount,
@@ -314,6 +318,43 @@ private fun ControlPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GpuFpsBar(gpuFreq: Int, gpuLoad: Int, fps: Float) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatItem("GPU", if (gpuFreq > 0) "${gpuFreq / 1000} MHz" else "N/A")
+            StatItem("GPU Load", "$gpuLoad%")
+            StatItem("FPS", if (fps > 0) "${fps.roundToInt()}" else "---")
+        }
+    }
+}
+
+@Composable
+private fun StatItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

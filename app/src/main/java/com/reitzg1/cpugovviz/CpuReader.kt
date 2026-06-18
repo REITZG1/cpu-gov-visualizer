@@ -28,6 +28,13 @@ object CpuReader {
         } catch (_: Exception) { false }
     }
 
+    private fun exec(cmd: String): String {
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            BufferedReader(InputStreamReader(process.inputStream)).use { it.readText().trim() }
+        } catch (_: Exception) { "" }
+    }
+
     fun readCpuInfo(): CpuInfo {
         val coreCount = readFile("$CPU_DIR/present")?.let {
             val parts = it.split("-")
@@ -49,7 +56,82 @@ object CpuReader {
             )
         }
 
-        return CpuInfo(coreCount = coreCount, cores = cores)
+        val gpuFreq = readGpuFreq()
+        val gpuLoad = readGpuLoad()
+        val fps = readFps()
+
+        return CpuInfo(coreCount = coreCount, cores = cores, gpuFreq = gpuFreq, gpuLoad = gpuLoad, fps = fps)
+    }
+
+    private fun readGpuFreq(): Int {
+        val paths = listOf(
+            "/sys/class/kgsl/kgsl-3d0/gpuclk",
+            "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq",
+            "/sys/devices/platform/display-subsystem/devfreq/display-subsystem/cur_freq",
+            "/sys/kernel/gpu/gpu_clock"
+        )
+        return paths.firstNotNullOfOrNull { p ->
+            readFile(p)?.trim()?.toIntOrNull()
+        } ?: 0
+    }
+
+    private fun readGpuLoad(): Int {
+        val paths = listOf(
+            "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+            "/sys/class/kgsl/kgsl-3d0/utilization",
+            "/sys/kernel/gpu/gpu_busy"
+        )
+        return paths.firstNotNullOfOrNull { p ->
+            readFile(p)?.trim()?.filter { it.isDigit() }?.toIntOrNull()
+        } ?: 0
+    }
+
+    private var lastFrameCount = 0L
+    private var lastFpsTime = 0L
+
+    private fun readFps(): Float {
+        val out = exec("dumpsys SurfaceFlinger --list 2>/dev/null | head -1")
+            .ifEmpty { return readFpsAlt() }
+
+        val layer = out.lines().firstOrNull { it.contains("SurfaceView") || it.contains("statusbar") }
+            ?: out.lines().firstOrNull() ?: return readFpsAlt()
+
+        val latency = exec("dumpsys SurfaceFlinger --latency \"$layer\" 2>/dev/null")
+        val lines = latency.lines().drop(1).filter { it.isNotBlank() && it.all { c -> c.isDigit() || c == '-' } }
+
+        if (lines.size < 2) return readFpsAlt()
+
+        val timestamps = lines.mapNotNull { it.toLongOrNull() }.filter { it > 0 && it < Long.MAX_VALUE }
+        if (timestamps.size < 2) return readFpsAlt()
+
+        val intervals = timestamps.zipWithNext { a, b -> (b - a).coerceAtLeast(1) }
+        val avgInterval = intervals.average()
+        return if (avgInterval > 0) (1_000_000_000f / avgInterval).coerceIn(0f, 240f) else 0f
+    }
+
+    private var lastGfxFps = 0f
+    private var lastGfxTime = 0L
+
+    private fun readFpsAlt(): Float {
+        val now = System.currentTimeMillis()
+        val out = exec("dumpsys gfxinfo 2>/dev/null | grep 'Total frames'")
+        val count = out.filter { it.isDigit() }.toLongOrNull() ?: return lastGfxFps
+
+        if (lastFrameCount == 0L) {
+            lastFrameCount = count
+            lastFpsTime = now
+            return 0f
+        }
+
+        val delta = now - lastFpsTime
+        if (delta < 500) return lastGfxFps
+
+        val frames = count - lastFrameCount
+        lastFrameCount = count
+        lastFpsTime = now
+        val fps = (frames.toFloat() / delta * 1000f).coerceIn(0f, 240f)
+        lastGfxFps = fps
+        return fps
     }
 
     private fun readOnlineCoreIndices(): Set<Int> {

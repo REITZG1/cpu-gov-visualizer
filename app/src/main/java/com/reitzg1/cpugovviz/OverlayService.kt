@@ -128,16 +128,25 @@ class OverlayService : Service() {
                     val info = CpuReader.readCpuInfo()
                     val online = info.cores.filter { it.online }
 
-                    val freqStr = online.joinToString(" | ") { core ->
-                        "${df.format(core.freqMhz)}GHz"
+                    val fpsText = if (info.fps > 0) "FPS: ${info.fps.roundToInt()}" else ""
+                    val gpuText = if (info.gpuFreq > 0) "GPU: ${info.gpuFreq / 1000}MHz ${info.gpuLoad}%" else ""
+
+                    val freqStr = buildString {
+                        append(online.joinToString(" | ") { core ->
+                            "${df.format(core.freqMhz)}GHz"
+                        })
+                        if (fpsText.isNotEmpty()) append("  |  $fpsText")
                     }
 
-                    val govStr = online.groupBy { it.governor }
-                        .map { (gov, cores) ->
-                            val indices = cores.joinToString(",") { it.index.toString() }
-                            "$gov (CPU$indices)"
-                        }
-                        .joinToString("  ")
+                    val govStr = buildString {
+                        append(online.groupBy { it.governor }
+                            .map { (gov, cores) ->
+                                val indices = cores.joinToString(",") { it.index.toString() }
+                                "$gov (CPU$indices)"
+                            }
+                            .joinToString("  "))
+                        if (gpuText.isNotEmpty()) append("  |  $gpuText")
+                    }
 
                     withContext(Dispatchers.Main) {
                         overlayView.findViewById<android.R.id.text1>?.let {
@@ -149,7 +158,7 @@ class OverlayService : Service() {
                     }
                 } catch (_: Exception) {}
 
-                delay(800)
+                delay(600)
             }
         }
     }
