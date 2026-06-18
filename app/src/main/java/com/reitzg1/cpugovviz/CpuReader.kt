@@ -106,7 +106,7 @@ object CpuReader {
 
         val intervals = timestamps.zipWithNext { a, b -> (b - a).coerceAtLeast(1) }
         val avgInterval = intervals.average()
-        return if (avgInterval > 0) (1_000_000_000f / avgInterval).coerceIn(0f, 240f) else 0f
+        return if (avgInterval > 0) (1_000_000_000f / avgInterval.toFloat()).coerceIn(0f, 240f) else 0f
     }
 
     private var lastGfxFps = 0f
